@@ -10,8 +10,10 @@
 #include <pthread.h>
 
 #define PORT_NUM 10004
+#define MAX_ROOMS 10
 
 int num_connections = 0;
+int rooms[MAX_ROOMS + 1];
 
 // Mutex to protect shared client list
 pthread_mutex_t clients_mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -19,6 +21,7 @@ pthread_mutex_t clients_mutex = PTHREAD_MUTEX_INITIALIZER;
 typedef struct _USR {
     int clisockfd;
 	char name[256];
+    int room;
     struct _USR* next;
 } USR;
 
@@ -36,7 +39,7 @@ void error(const char *msg)
 // Add client to linked list
 // --------------------------------------------------
 
-void add_tail(int newclisockfd, char* name)
+void add_tail(int newclisockfd, char* name, int room)
 {
     USR* newNode = malloc(sizeof(USR));
 
@@ -57,6 +60,7 @@ void add_tail(int newclisockfd, char* name)
         tail = newNode;
     }
 	strcpy(newNode->name, name);
+    newNode->room = room;
 
     num_connections++;
 
@@ -87,6 +91,7 @@ void rmClient(int targetfd)
             if (ptr1 == tail)
                 tail = ptr2;
 
+            rooms[ptr1->room]--;
             free(ptr1);
             num_connections--;
 
@@ -156,15 +161,15 @@ void broadcast(int fromfd, char* name, char* message, int type)
 	int nmsg;
 	if (type == 0) {
 		nmsg = snprintf(buffer, sizeof(buffer),
-                        "%s (%s) joined the chat room!", name, ip);   
+                        "%d|%s (%s) joined the chat room!\n", fromfd, name, ip);
 	}
 	else if (type == 1) {
     nmsg = snprintf(buffer, sizeof(buffer),
-                        "[%s (%s)] %s", name, ip, message);  
+                        "%d|[%s (%s)] %s\n", fromfd, name, ip, message);
 	}
 	else if (type == 2) {   
 		nmsg = snprintf(buffer, sizeof(buffer), 
-                        "%s (%s) left the room!", name, ip);   
+                        "%d|%s (%s) left the room!\n", fromfd, name, ip);
 	}   
 
     if (nmsg < 0 || (size_t)nmsg >= sizeof(buffer))
@@ -173,10 +178,15 @@ void broadcast(int fromfd, char* name, char* message, int type)
     pthread_mutex_lock(&clients_mutex);
 
     USR* cur = head;
+    int room = 0;
+
+    for (USR* u = head; u != NULL; u = u->next)
+        if (u->clisockfd == fromfd)
+            room = u->room;
 
     while (cur != NULL) {
 
-        if (cur->clisockfd != fromfd || type == 0) {  
+        if (cur->room == room && (cur->clisockfd != fromfd || type == 0)) {
 
             if (send_all(cur->clisockfd, buffer,
                          (size_t)nmsg) < 0) {
@@ -241,6 +251,80 @@ void print_clients(void)
     fflush(stdout);
 
     pthread_mutex_unlock(&clients_mutex);
+}
+
+
+int assign_room(int clisockfd)
+{
+    char msg[64];
+    char answer[256];
+    int picked = -1;
+
+    ssize_t len = recv(clisockfd, msg, sizeof(msg) - 1, 0);
+
+    if (len <= 0)
+        return -1;
+
+    msg[len] = '\0';
+
+    char* newline = strchr(msg, '\n');
+
+    if (newline != NULL)
+        *newline = '\0';
+
+    pthread_mutex_lock(&clients_mutex);
+
+    int open_rooms = 0;
+
+    for (int i = 1; i <= MAX_ROOMS; i++)
+        if (rooms[i] > 0)
+            open_rooms++;
+
+    if (strcmp(msg, "list") == 0 && open_rooms > 0) {
+
+        strcpy(answer, "LIST");
+
+        for (int i = 1; i <= MAX_ROOMS; i++)
+            if (rooms[i] > 0)
+                sprintf(answer + strlen(answer), " %d:%d", i, rooms[i]);
+    }
+    else if (strcmp(msg, "list") == 0 || strcmp(msg, "new") == 0) {
+
+        int i = 1;
+
+        while (i <= MAX_ROOMS && rooms[i] > 0)
+            i++;
+
+        if (i > MAX_ROOMS) {
+            strcpy(answer, "ERROR No more rooms can be opened.");
+        }
+        else {
+            picked = i;
+            sprintf(answer, "ROOM %d NEW", picked);
+        }
+    }
+    else {
+
+        char* end;
+        long num = strtol(msg, &end, 10);
+
+        if (msg[0] != '\0' && *end == '\0' && num >= 1 && num <= MAX_ROOMS && rooms[num] > 0) {
+            picked = (int)num;
+            sprintf(answer, "ROOM %d JOINED", picked);
+        }
+        else {
+            sprintf(answer, "ERROR Room %s does not exist.", msg);
+        }
+    }
+
+    if (picked > 0)
+        rooms[picked]++;
+
+    pthread_mutex_unlock(&clients_mutex);
+
+    send_all(clisockfd, answer, strlen(answer));
+
+    return picked;
 }
 
 
@@ -357,6 +441,13 @@ int main(int argc, char *argv[])
             continue;
         }
 
+        int room = assign_room(newsockfd);
+
+        if (room < 0) {
+            close(newsockfd);
+            continue;
+        }
+
         printf("Connected: %s\n",
                inet_ntoa(cli_addr.sin_addr));
 			
@@ -365,7 +456,7 @@ int main(int argc, char *argv[])
 		nrcv = recv(newsockfd, name, sizeof(name), 0);
 		name[nrcv-1] = '\0';
 
-        add_tail(newsockfd, name);
+        add_tail(newsockfd, name, room);
 
         ThreadArgs* args = malloc(sizeof(ThreadArgs));
 
