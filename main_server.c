@@ -1,4 +1,3 @@
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -136,7 +135,7 @@ int send_all(int sockfd, const char* message, size_t length)
 // Broadcast message
 // --------------------------------------------------
 
-void broadcast(int fromfd, char* message, int type)
+void broadcast(int fromfd, char* name, char* message, int type)   
 {
     struct sockaddr_in cliaddr;
     socklen_t clen = sizeof(cliaddr);
@@ -157,12 +156,16 @@ void broadcast(int fromfd, char* message, int type)
 	int nmsg;
 	if (type == 0) {
 		nmsg = snprintf(buffer, sizeof(buffer),
-                        "%s has joined the chatroom!", message);
+                        "%s (%s) joined the chat room!", name, ip);   
 	}
 	else if (type == 1) {
     nmsg = snprintf(buffer, sizeof(buffer),
-                        "[%s]:%s", ip, message);
+                        "[%s (%s)] %s", name, ip, message);  
 	}
+	else if (type == 2) {   
+		nmsg = snprintf(buffer, sizeof(buffer), 
+                        "%s (%s) left the room!", name, ip);   
+	}   
 
     if (nmsg < 0 || (size_t)nmsg >= sizeof(buffer))
         return;
@@ -173,7 +176,7 @@ void broadcast(int fromfd, char* message, int type)
 
     while (cur != NULL) {
 
-        if (cur->clisockfd != fromfd) {
+        if (cur->clisockfd != fromfd || type == 0) {  
 
             if (send_all(cur->clisockfd, buffer,
                          (size_t)nmsg) < 0) {
@@ -252,7 +255,7 @@ void* thread_main(void* args)
     int clisockfd = ((ThreadArgs*)args)->clisockfd;
 	char name[256];
 	strcpy(name, ((ThreadArgs*)args)->name);
-	broadcast(clisockfd, name, 0);
+	broadcast(clisockfd, name, "", 0);   
     free(args);
 
     char buffer[256];
@@ -282,8 +285,10 @@ void* thread_main(void* args)
         buffer[nrcv] = '\0';
 
         // Broadcast to everyone except sender
-        broadcast(clisockfd, buffer, 1);
+        broadcast(clisockfd, name, buffer, 1);   
     }
+
+    broadcast(clisockfd, name, "", 2);   
 
     rmClient(clisockfd);
 
@@ -396,3 +401,4 @@ int main(int argc, char *argv[])
 
     return 0;
 }
+

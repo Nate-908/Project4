@@ -1,4 +1,3 @@
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -123,7 +122,7 @@ int main(int argc, char *argv[])
 
 	
 	char name[256];
-	printf("Please Enter Username: ");
+	printf("Type your user name: "); 
 	fgets(name, sizeof(name), stdin);
 
     int sockfd = socket(AF_INET, SOCK_STREAM, 0);
@@ -211,3 +210,4 @@ int main(int argc, char *argv[])
 
     return 0;
 }
+
