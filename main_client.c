@@ -144,8 +144,6 @@ void* thread_main_send(void* args)
 
         if (n == 0)
             break;
-
-        printf("%d\n", n);
     }
 
     // Tell server we are done sending
