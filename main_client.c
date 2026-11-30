@@ -29,6 +29,7 @@ const char* colors[12] = { "\033[31m", "\033[32m", "\033[33m", "\033[34m",
 
 int color_of[1024];
 
+// generates the different colors
 const char* get_color(int id)
 {
     if (id < 0 || id >= 1024)
@@ -89,6 +90,7 @@ void* thread_main_recv(void* args)
 
         char* save;
 
+        //assigns a different color based on the user 
         for (char* line = strtok_r(buffer, "\n", &save); line != NULL;
              line = strtok_r(NULL, "\n", &save)) {
 
@@ -152,14 +154,14 @@ void* thread_main_send(void* args)
     return NULL;
 }
 
-
+// connects user to the room they specify; if not specified, lists the current available rooms
 int join_room(int* sockfd, struct sockaddr_in* serv_addr, char* arg, char* server)
 {
     char reply[256];
     char input[64];
     char* request = (arg != NULL) ? arg : "list";
 
-    for (;;) {
+    while(1) {
 
         send(*sockfd, request, strlen(request), MSG_NOSIGNAL);
 

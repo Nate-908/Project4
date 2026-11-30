@@ -167,6 +167,8 @@ void broadcast(int fromfd, char* name, char* message, int type)
     nmsg = snprintf(buffer, sizeof(buffer),
                         "%d|[%s (%s)] %s\n", fromfd, name, ip, message);
 	}
+
+    //message when user leaves the room
 	else if (type == 2) {   
 		nmsg = snprintf(buffer, sizeof(buffer), 
                         "%d|%s (%s) left the room!\n", fromfd, name, ip);
@@ -180,6 +182,7 @@ void broadcast(int fromfd, char* name, char* message, int type)
     USR* cur = head;
     int room = 0;
 
+    //finds the message sender's room number
     for (USR* u = head; u != NULL; u = u->next)
         if (u->clisockfd == fromfd)
             room = u->room;
@@ -254,6 +257,7 @@ void print_clients(void)
 }
 
 
+//assigns users to the room they specify; returns an error messasge if room does not exist
 int assign_room(int clisockfd)
 {
     char msg[64];
